@@ -1,0 +1,8 @@
+target/
+.mvn-cache/
+.mvn-cache-2/
+.mvn-cache-3/
+.mvn-cache-4/
+.idea/
+*.iml
+.vscode/

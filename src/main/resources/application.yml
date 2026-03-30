@@ -1,0 +1,15 @@
+server:
+  port: 8080
+
+spring:
+  thymeleaf:
+    cache: false
+
+app:
+  ai:
+    base-url: ${DASHSCOPE_BASE_URL:${AI_BASE_URL:https://dashscope.aliyuncs.com/compatible-mode/v1}}
+    api-key: ${DASHSCOPE_API_KEY:${AI_API_KEY:}}
+    model: ${QWEN_MODEL:${AI_MODEL:qwen-plus}}
+    temperature: ${AI_TEMPERATURE:0.7}
+    connect-timeout: ${AI_CONNECT_TIMEOUT:5s}
+    read-timeout: ${AI_READ_TIMEOUT:20s}
