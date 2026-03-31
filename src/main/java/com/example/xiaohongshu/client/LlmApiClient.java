@@ -28,6 +28,8 @@ public class LlmApiClient {
     private static final Logger log = LoggerFactory.getLogger(LlmApiClient.class);
     private static final String DEFAULT_TOPIC = "未命名主题";
     private static final int MIN_TITLE_COUNT = 6;
+    private static final int TARGET_TITLE_COUNT = 10;
+    private static final int TARGET_COMBINED_TITLE_COUNT = 6;
     private static final int MIN_BODY_LENGTH = 80;
 
     private final AiProperties aiProperties;
@@ -89,6 +91,21 @@ public class LlmApiClient {
                     .body(ChatCompletionResponse.class);
 
             String normalizedContent = normalizeGeneratedContent(safeContentType, extractContent(response));
+            ContentRepairResult repairedContent = repairContent(
+                    normalizedTopic,
+                    safeContentType,
+                    safeContentStyle,
+                    normalizedContent
+            );
+
+            if (repairedContent.usable()) {
+                return new LlmGenerationResponse(
+                        repairedContent.content(),
+                        repairedContent.usedFallback(),
+                        repairedContent.message()
+                );
+            }
+
             if (!isResponseUsable(normalizedContent, safeContentType)) {
                 log.warn("LLM response is blank or unusable for topic [{}], fallback content will be used.", normalizedTopic);
                 return fallbackResponse(
@@ -166,19 +183,12 @@ public class LlmApiClient {
         return switch (contentType) {
             case TITLE -> normalizeTitles(content);
             case BODY -> normalizeBody(content);
-            case TITLE_AND_BODY -> normalizeCombined(content);
+            case TITLE_AND_BODY -> formatCombinedContent(parseCombinedSections(content).titles(), parseCombinedSections(content).body());
         };
     }
 
     private String normalizeTitles(String content) {
-        Set<String> uniqueTitles = new LinkedHashSet<>();
-        for (String line : content.split("\n")) {
-            String normalizedLine = normalizeTitleLine(line);
-            if (StringUtils.hasText(normalizedLine)) {
-                uniqueTitles.add(normalizedLine);
-            }
-        }
-        return String.join("\n", uniqueTitles);
+        return String.join("\n", extractUniqueTitles(content, TARGET_TITLE_COUNT));
     }
 
     private String normalizeBody(String content) {
@@ -188,43 +198,57 @@ public class LlmApiClient {
         return collapseExcessBlankLines(normalized);
     }
 
-    private String normalizeCombined(String content) {
+    private CombinedSections parseCombinedSections(String content) {
         String normalized = collapseExcessBlankLines(content);
-        if (normalized.contains("标题：") && normalized.contains("正文：")) {
-            return normalized;
-        }
-
-        List<String> lines = normalized.lines()
-                .map(String::trim)
-                .filter(StringUtils::hasText)
-                .toList();
-
-        if (lines.size() <= MIN_TITLE_COUNT) {
-            return normalized;
+        if (!StringUtils.hasText(normalized)) {
+            return new CombinedSections(List.of(), "");
         }
 
         List<String> titles = new ArrayList<>();
         List<String> bodyLines = new ArrayList<>();
+        boolean bodyStarted = false;
 
-        for (String line : lines) {
+        if (normalized.contains("标题：") && normalized.contains("正文：")) {
+            String[] sections = normalized.split("正文：", 2);
+            String titleBlock = sections[0].replaceFirst("^标题：", "").trim();
+            String bodyBlock = sections.length > 1 ? sections[1].trim() : "";
+            return new CombinedSections(
+                    extractUniqueTitles(titleBlock, TARGET_TITLE_COUNT),
+                    collapseExcessBlankLines(bodyBlock)
+            );
+        }
+
+        for (String rawLine : normalized.split("\n")) {
+            String line = rawLine.trim();
+            if (!StringUtils.hasText(line)) {
+                if (bodyStarted && !bodyLines.isEmpty()) {
+                    bodyLines.add("");
+                }
+                continue;
+            }
+
+            if (line.matches("^标题\\s*[:：]?$")) {
+                continue;
+            }
+            if (line.matches("^正文\\s*[:：]?$")) {
+                bodyStarted = true;
+                continue;
+            }
+
             String titleCandidate = normalizeTitleLine(line);
-            if (titles.size() < 6 && looksLikeTitle(titleCandidate)) {
+            if (!bodyStarted && titles.size() < TARGET_COMBINED_TITLE_COUNT && looksLikeTitle(titleCandidate)) {
                 titles.add(titleCandidate);
                 continue;
             }
+
+            bodyStarted = true;
             bodyLines.add(line);
         }
 
-        if (titles.size() < 6 || bodyLines.isEmpty()) {
-            return normalized;
-        }
-
-        StringBuilder builder = new StringBuilder("标题：\n");
-        for (int i = 0; i < titles.size(); i++) {
-            builder.append(i + 1).append(". ").append(titles.get(i)).append('\n');
-        }
-        builder.append('\n').append("正文：\n").append(collapseExcessBlankLines(String.join("\n", bodyLines)));
-        return builder.toString().trim();
+        return new CombinedSections(
+                deduplicateTitles(titles, TARGET_TITLE_COUNT),
+                collapseExcessBlankLines(String.join("\n", bodyLines))
+        );
     }
 
     private String normalizeTitleLine(String line) {
@@ -292,6 +316,102 @@ public class LlmApiClient {
         return content.replaceAll("\\n{3,}", "\n\n").trim();
     }
 
+    private ContentRepairResult repairContent(String topic,
+                                              ContentType contentType,
+                                              ContentStyle contentStyle,
+                                              String content) {
+        return switch (contentType) {
+            case TITLE -> repairTitles(topic, contentStyle, content);
+            case BODY -> repairBody(topic, contentStyle, content);
+            case TITLE_AND_BODY -> repairCombined(topic, contentStyle, content);
+        };
+    }
+
+    private ContentRepairResult repairTitles(String topic, ContentStyle contentStyle, String content) {
+        List<String> modelTitles = extractUniqueTitles(content, TARGET_TITLE_COUNT);
+        if (modelTitles.size() >= MIN_TITLE_COUNT) {
+            return new ContentRepairResult(String.join("\n", modelTitles), false, null, true);
+        }
+
+        if (modelTitles.isEmpty()) {
+            return ContentRepairResult.unusable();
+        }
+
+        List<String> supplementedTitles = mergeTitles(
+                modelTitles,
+                buildFallbackTitles(topic, contentStyle).lines().toList(),
+                TARGET_TITLE_COUNT
+        );
+
+        if (supplementedTitles.size() >= MIN_TITLE_COUNT) {
+            return new ContentRepairResult(
+                    String.join("\n", supplementedTitles),
+                    true,
+                    "AI 返回的标题数量不够，已自动补齐一版更完整的备用标题。",
+                    true
+            );
+        }
+        return ContentRepairResult.unusable();
+    }
+
+    private ContentRepairResult repairBody(String topic, ContentStyle contentStyle, String content) {
+        String normalizedBody = normalizeBody(content);
+        if (isResponseUsable(normalizedBody, ContentType.BODY)) {
+            return new ContentRepairResult(normalizedBody, false, null, true);
+        }
+
+        if (StringUtils.hasText(normalizedBody) && normalizedBody.length() >= 40) {
+            String supplementedBody = mergeBody(normalizedBody, buildFallbackBody(topic, contentStyle));
+            if (isResponseUsable(supplementedBody, ContentType.BODY)) {
+                return new ContentRepairResult(
+                        supplementedBody,
+                        true,
+                        "AI 返回的正文偏短，已自动补齐为更完整的版本。",
+                        true
+                );
+            }
+        }
+        return ContentRepairResult.unusable();
+    }
+
+    private ContentRepairResult repairCombined(String topic, ContentStyle contentStyle, String content) {
+        CombinedSections parsed = parseCombinedSections(content);
+        boolean titlesUsable = parsed.titles().size() >= TARGET_COMBINED_TITLE_COUNT;
+        boolean bodyUsable = isResponseUsable(parsed.body(), ContentType.BODY);
+
+        if (titlesUsable && bodyUsable) {
+            return new ContentRepairResult(
+                    formatCombinedContent(parsed.titles(), parsed.body()),
+                    false,
+                    null,
+                    true
+            );
+        }
+
+        if (!parsed.titles().isEmpty() || StringUtils.hasText(parsed.body())) {
+            List<String> supplementedTitles = mergeTitles(
+                    parsed.titles(),
+                    buildFallbackTitles(topic, contentStyle).lines().toList(),
+                    TARGET_COMBINED_TITLE_COUNT
+            );
+            String supplementedBody = bodyUsable
+                    ? parsed.body()
+                    : mergeBody(parsed.body(), buildFallbackBody(topic, contentStyle));
+
+            if (supplementedTitles.size() >= TARGET_COMBINED_TITLE_COUNT
+                    && isResponseUsable(supplementedBody, ContentType.BODY)) {
+                return new ContentRepairResult(
+                        formatCombinedContent(supplementedTitles, supplementedBody),
+                        true,
+                        "AI 返回了部分内容，已自动补齐为完整版本。",
+                        true
+                );
+            }
+        }
+
+        return ContentRepairResult.unusable();
+    }
+
     private boolean isResponseUsable(String content, ContentType contentType) {
         if (!StringUtils.hasText(content)) {
             return false;
@@ -327,6 +447,79 @@ public class LlmApiClient {
 
     private boolean looksLikeTitle(String line) {
         return StringUtils.hasText(line) && line.length() >= 8;
+    }
+
+    private List<String> extractUniqueTitles(String content, int limit) {
+        List<String> titles = new ArrayList<>();
+        if (!StringUtils.hasText(content)) {
+            return titles;
+        }
+
+        for (String line : content.split("\n")) {
+            String normalizedLine = normalizeTitleLine(line);
+            if (looksLikeTitle(normalizedLine)) {
+                titles.add(normalizedLine);
+            }
+        }
+        return deduplicateTitles(titles, limit);
+    }
+
+    private List<String> mergeTitles(List<String> primaryTitles, List<String> backupTitles, int limit) {
+        List<String> merged = new ArrayList<>(primaryTitles);
+        merged.addAll(backupTitles);
+        return deduplicateTitles(merged, limit);
+    }
+
+    private List<String> deduplicateTitles(List<String> titles, int limit) {
+        Set<String> uniqueTitles = new LinkedHashSet<>();
+        for (String title : titles) {
+            String normalized = normalizeTitleLine(title);
+            if (looksLikeTitle(normalized)) {
+                uniqueTitles.add(normalized);
+            }
+            if (uniqueTitles.size() == limit) {
+                break;
+            }
+        }
+        return new ArrayList<>(uniqueTitles);
+    }
+
+    private String mergeBody(String partialBody, String fallbackBody) {
+        String normalizedPartial = collapseExcessBlankLines(partialBody == null ? "" : partialBody);
+        if (!StringUtils.hasText(normalizedPartial)) {
+            return collapseExcessBlankLines(fallbackBody);
+        }
+
+        String[] paragraphs = collapseExcessBlankLines(fallbackBody).split("\\n\\n");
+        List<String> missingParagraphs = new ArrayList<>();
+        for (int i = Math.max(0, paragraphs.length - 2); i < paragraphs.length; i++) {
+            String paragraph = paragraphs[i].trim();
+            if (StringUtils.hasText(paragraph) && !normalizedPartial.contains(paragraph)) {
+                missingParagraphs.add(paragraph);
+            }
+        }
+
+        if (missingParagraphs.isEmpty()) {
+            return normalizedPartial;
+        }
+        return collapseExcessBlankLines(normalizedPartial + "\n\n" + String.join("\n\n", missingParagraphs));
+    }
+
+    private String formatCombinedContent(List<String> titles, String body) {
+        List<String> safeTitles = deduplicateTitles(titles, TARGET_COMBINED_TITLE_COUNT);
+        String normalizedBody = collapseExcessBlankLines(body == null ? "" : body);
+        if (safeTitles.isEmpty() && !StringUtils.hasText(normalizedBody)) {
+            return "";
+        }
+
+        StringBuilder builder = new StringBuilder("标题：\n");
+        for (int i = 0; i < safeTitles.size(); i++) {
+            builder.append(i + 1).append(". ").append(safeTitles.get(i)).append('\n');
+        }
+        if (StringUtils.hasText(normalizedBody)) {
+            builder.append('\n').append("正文：\n").append(normalizedBody);
+        }
+        return builder.toString().trim();
     }
 
     private String buildResourceAccessMessage(ResourceAccessException ex) {
@@ -503,6 +696,16 @@ public class LlmApiClient {
     }
 
     public record LlmGenerationResponse(String content, boolean fallback, String message) {
+    }
+
+    private record ContentRepairResult(String content, boolean usedFallback, String message, boolean usable) {
+
+        private static ContentRepairResult unusable() {
+            return new ContentRepairResult("", false, null, false);
+        }
+    }
+
+    private record CombinedSections(List<String> titles, String body) {
     }
 
     public record ChatCompletionRequest(String model, List<ChatMessage> messages, Double temperature) {

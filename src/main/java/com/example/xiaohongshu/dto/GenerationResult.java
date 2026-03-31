@@ -24,6 +24,29 @@ public record GenerationResult(
         return StringUtils.hasText(bodyContent());
     }
 
+    public int titleCount() {
+        return titleLines().size();
+    }
+
+    public int bodyCharacterCount() {
+        return bodyContent().replaceAll("\\s+", "").length();
+    }
+
+    public int bodyParagraphCount() {
+        String body = bodyContent();
+        if (!StringUtils.hasText(body)) {
+            return 0;
+        }
+        return (int) body.lines()
+                .map(String::trim)
+                .filter(StringUtils::hasText)
+                .count();
+    }
+
+    public String copyContent() {
+        return content == null ? "" : content.trim();
+    }
+
     public List<String> titleLines() {
         if (!StringUtils.hasText(content) || contentType == ContentType.BODY) {
             return List.of();

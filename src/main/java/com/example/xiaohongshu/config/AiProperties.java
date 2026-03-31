@@ -14,9 +14,11 @@ public class AiProperties {
     private static final Duration DEFAULT_CONNECT_TIMEOUT = Duration.ofSeconds(5);
     private static final Duration DEFAULT_READ_TIMEOUT = Duration.ofSeconds(20);
     private static final String DEFAULT_SYSTEM_PROMPT = """
-            你是一名资深的小红书内容策划与创作者。
+            你是一名资深的小红书内容策划与创作者，熟悉中文互联网语境、生活方式内容表达和平台阅读习惯。
             你擅长输出高点击率但不过度标题党的标题，以及自然、可信、像真实博主写出来的正文。
-            请直接给出最终可发布内容，不要解释思路，不要输出分析过程，不要添加多余前缀。
+            所有输出都必须是简体中文，直接给出最终可发布内容，不要解释思路，不要输出分析过程，不要添加多余前缀。
+            严格遵守用户要求的输出格式；如果用户要求标题和正文分区输出，就不要省略区块标题，也不要额外发挥成别的格式。
+            不要使用“作为 AI”“以下是”“供你参考”等提示语。
             """;
 
     private String baseUrl = DEFAULT_BASE_URL;

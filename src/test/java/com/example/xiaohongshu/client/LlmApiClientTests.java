@@ -134,6 +134,77 @@ class LlmApiClientTests {
         assertThat(response.content()).contains("正文：");
     }
 
+    @Test
+    void shouldSupplementIncompleteTitlesReturnedByModel() {
+        AiProperties aiProperties = buildConfiguredProperties();
+        RestClient.Builder builder = RestClient.builder().baseUrl(aiProperties.getBaseUrl());
+        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
+        server.expect(requestTo(aiProperties.getBaseUrl() + "/chat/completions"))
+                .andExpect(method(HttpMethod.POST))
+                .andRespond(withSuccess("""
+                        {
+                          "choices": [
+                            {
+                              "message": {
+                                "content": "1. 我试了 7 天才发现通勤穿搭真没我想的复杂\\n2. 早八通勤穿搭顺下来后真的能省很多时间\\n3. 说实话，通勤穿搭最怕的不是不会搭而是乱买"
+                              }
+                            }
+                          ]
+                        }
+                        """, MediaType.APPLICATION_JSON));
+
+        LlmApiClient llmApiClient = new LlmApiClient(aiProperties, builder.build());
+
+        LlmApiClient.LlmGenerationResponse response = llmApiClient.generate(
+                "通勤穿搭",
+                ContentType.TITLE,
+                ContentStyle.PRACTICAL,
+                "prompt"
+        );
+
+        assertThat(response.fallback()).isTrue();
+        assertThat(response.message()).contains("补齐");
+        assertThat(response.content().lines()).hasSize(10);
+        assertThat(response.content()).contains("早八通勤穿搭顺下来后真的能省很多时间");
+        server.verify();
+    }
+
+    @Test
+    void shouldSupplementCombinedResponseWhenOnlyBodyIsReturned() {
+        AiProperties aiProperties = buildConfiguredProperties();
+        RestClient.Builder builder = RestClient.builder().baseUrl(aiProperties.getBaseUrl());
+        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
+        server.expect(requestTo(aiProperties.getBaseUrl() + "/chat/completions"))
+                .andExpect(method(HttpMethod.POST))
+                .andRespond(withSuccess("""
+                        {
+                          "choices": [
+                            {
+                              "message": {
+                                "content": "最近我一直在琢磨敏感肌夏季护肤这件事，因为天气一热之后皮肤状态会反复。\\n\\n我后来发现，真正影响状态的不是叠很多步骤，而是先把清洁和保湿顺序稳住。这样做看起来很基础，但泛红和紧绷感会少很多。\\n\\n现在我会先把最容易刺激的地方减下来，再慢慢看有没有必要加别的动作。"
+                              }
+                            }
+                          ]
+                        }
+                        """, MediaType.APPLICATION_JSON));
+
+        LlmApiClient llmApiClient = new LlmApiClient(aiProperties, builder.build());
+
+        LlmApiClient.LlmGenerationResponse response = llmApiClient.generate(
+                "敏感肌夏季护肤",
+                ContentType.TITLE_AND_BODY,
+                ContentStyle.REAL_EXPERIENCE,
+                "prompt"
+        );
+
+        assertThat(response.fallback()).isTrue();
+        assertThat(response.message()).contains("补齐");
+        assertThat(response.content()).contains("标题：");
+        assertThat(response.content()).contains("正文：");
+        assertThat(response.content()).contains("真正影响状态的不是叠很多步骤");
+        server.verify();
+    }
+
     private AiProperties buildConfiguredProperties() {
         AiProperties aiProperties = new AiProperties();
         aiProperties.setApiKey("test-key");

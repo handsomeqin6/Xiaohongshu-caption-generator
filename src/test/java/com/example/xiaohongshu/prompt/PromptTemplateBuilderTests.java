@@ -53,4 +53,18 @@ class PromptTemplateBuilderTests {
                 .contains("正文：")
                 .contains("当前风格：真实经历风");
     }
+
+    @Test
+    void shouldAddAudienceAndGoalForTitlePrompt() {
+        String prompt = promptTemplateBuilder.buildUserPrompt(
+                "租房收纳",
+                ContentType.TITLE,
+                ContentStyle.CASUAL
+        );
+
+        assertThat(prompt)
+                .contains("目标读者：正在小红书寻找经验、避坑、种草或实用建议的中文用户")
+                .contains("内容目标：先让人想点开")
+                .contains("每行一条");
+    }
 }

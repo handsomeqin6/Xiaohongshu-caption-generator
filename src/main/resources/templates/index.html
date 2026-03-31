@@ -6,26 +6,31 @@
     <title>薯感文案助手</title>
     <style>
         :root {
-            --bg: #f6f3ee;
-            --bg-soft: #fbf9f5;
-            --card: #ffffff;
-            --line: #ebe3d8;
+            --bg: #f7f3ee;
+            --bg-soft: #fcf9f5;
+            --card: rgba(255, 255, 255, 0.94);
+            --card-strong: #ffffff;
+            --line: #ebe1d6;
             --text: #231b16;
-            --muted: #76675d;
+            --muted: #74645a;
             --primary: #ea5b48;
-            --primary-soft: #fff0ec;
+            --primary-soft: #fff1ed;
             --accent: #f4b451;
-            --success: #1f8a5d;
+            --success: #23845c;
             --warning: #9b6b1e;
             --error: #b43d3d;
-            --shadow: 0 20px 50px rgba(53, 36, 24, 0.08);
-            --radius-lg: 28px;
-            --radius-md: 20px;
-            --radius-sm: 14px;
+            --shadow: 0 22px 60px rgba(60, 40, 26, 0.10);
+            --radius-lg: 30px;
+            --radius-md: 22px;
+            --radius-sm: 15px;
         }
 
         * {
             box-sizing: border-box;
+        }
+
+        html {
+            scroll-behavior: smooth;
         }
 
         body {
@@ -34,14 +39,96 @@
             font-family: "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
             color: var(--text);
             background:
-                radial-gradient(circle at top left, rgba(234, 91, 72, 0.10), transparent 22%),
-                radial-gradient(circle at right top, rgba(244, 180, 81, 0.10), transparent 18%),
+                radial-gradient(circle at left top, rgba(234, 91, 72, 0.12), transparent 24%),
+                radial-gradient(circle at 100% 14%, rgba(244, 180, 81, 0.12), transparent 20%),
                 linear-gradient(180deg, var(--bg), var(--bg-soft));
         }
 
+        .loading-overlay {
+            position: fixed;
+            inset: 0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+            background: rgba(31, 23, 19, 0.26);
+            backdrop-filter: blur(8px);
+            opacity: 0;
+            visibility: hidden;
+            transition: 0.18s ease;
+            z-index: 10;
+        }
+
+        body.is-submitting .loading-overlay {
+            opacity: 1;
+            visibility: visible;
+        }
+
+        .loading-card {
+            width: min(420px, 100%);
+            padding: 24px;
+            border-radius: 26px;
+            background: rgba(255, 253, 250, 0.96);
+            box-shadow: var(--shadow);
+        }
+
+        .loading-spinner {
+            width: 54px;
+            height: 54px;
+            border-radius: 50%;
+            border: 3px solid rgba(234, 91, 72, 0.14);
+            border-top-color: var(--primary);
+            border-right-color: rgba(244, 180, 81, 0.55);
+            animation: spin 0.8s linear infinite;
+        }
+
+        .loading-card h2 {
+            margin: 16px 0 10px;
+            font-size: 24px;
+        }
+
+        .loading-card p,
+        .lead,
+        .sub,
+        .helper,
+        .meta-note,
+        .empty-copy,
+        .hint {
+            margin: 0;
+            color: var(--muted);
+            line-height: 1.8;
+            font-size: 14px;
+        }
+
+        .loading-steps {
+            display: grid;
+            gap: 10px;
+            margin-top: 18px;
+        }
+
+        .loading-step {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            font-size: 13px;
+            color: #5f4f46;
+        }
+
+        .loading-step::before,
+        .eyebrow::before,
+        .quota::before,
+        .pill::before,
+        .status::before {
+            content: "";
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: linear-gradient(135deg, var(--primary), var(--accent));
+        }
+
         .page {
-            width: min(1180px, calc(100% - 32px));
-            margin: 32px auto 48px;
+            width: min(1220px, calc(100% - 32px));
+            margin: 28px auto 40px;
         }
 
         .hero {
@@ -52,14 +139,17 @@
         }
 
         .card {
-            background: var(--card);
             border: 1px solid var(--line);
             border-radius: var(--radius-lg);
+            background: var(--card);
             box-shadow: var(--shadow);
         }
 
         .hero-main {
             padding: 34px;
+            background:
+                radial-gradient(circle at top right, rgba(255, 255, 255, 0.55), transparent 24%),
+                linear-gradient(145deg, rgba(255, 255, 255, 0.92), rgba(255, 248, 242, 0.92));
         }
 
         .hero-side {
@@ -67,12 +157,13 @@
             display: grid;
             gap: 14px;
             align-content: start;
+            background: linear-gradient(180deg, rgba(255, 255, 255, 0.96), rgba(253, 248, 242, 0.94));
         }
 
         .eyebrow,
         .quota,
-        .chip,
-        .status-badge {
+        .pill,
+        .status {
             display: inline-flex;
             align-items: center;
             gap: 8px;
@@ -83,7 +174,7 @@
 
         .eyebrow,
         .quota,
-        .status-badge {
+        .status {
             padding: 10px 14px;
         }
 
@@ -92,87 +183,65 @@
             color: var(--primary);
         }
 
-        .eyebrow::before,
-        .quota::before,
-        .status-badge::before {
-            content: "";
-            width: 8px;
-            height: 8px;
-            border-radius: 50%;
-            background: linear-gradient(135deg, var(--primary), var(--accent));
-        }
-
         h1 {
             margin: 16px 0 12px;
-            font-size: 44px;
-            line-height: 1.05;
+            font-size: 46px;
+            line-height: 1.02;
             letter-spacing: -0.04em;
         }
 
-        .lead,
-        .sub,
-        .hint,
-        .empty-text {
-            margin: 0;
-            color: var(--muted);
-            line-height: 1.8;
-            font-size: 14px;
-        }
-
-        .hero-features {
+        .hero-grid {
             display: grid;
             grid-template-columns: repeat(3, minmax(0, 1fr));
             gap: 12px;
             margin-top: 24px;
         }
 
-        .feature {
+        .feature,
+        .mini-card,
+        .tips {
             padding: 16px;
             border-radius: var(--radius-md);
-            background: #faf7f2;
             border: 1px solid var(--line);
+            background: rgba(250, 247, 243, 0.92);
         }
 
         .feature strong,
-        .mini-card strong {
+        .mini-card strong,
+        .tips strong {
             display: block;
             margin-bottom: 6px;
             font-size: 15px;
         }
 
         .feature span,
-        .mini-card span {
+        .mini-card span,
+        .tips span {
             color: var(--muted);
             font-size: 13px;
             line-height: 1.7;
         }
 
-        .mini-card {
-            padding: 16px;
-            border-radius: var(--radius-md);
-            background: #faf7f2;
-            border: 1px solid var(--line);
-        }
-
         .quota {
             width: fit-content;
             background: #fff7ea;
-            color: #8a5a16;
+            color: #8b5d1b;
         }
 
         .workspace {
             display: grid;
-            grid-template-columns: minmax(0, 420px) minmax(0, 1fr);
+            grid-template-columns: minmax(0, 430px) minmax(0, 1fr);
             gap: 18px;
         }
 
         .panel {
             padding: 24px;
+            background: var(--card-strong);
         }
 
         .panel h2 {
             margin: 0 0 8px;
-            font-size: 28px;
+            font-size: 30px;
             letter-spacing: -0.03em;
         }
 
@@ -208,39 +277,78 @@
 
         input[type="text"]:focus,
         select:focus {
-            border-color: rgba(234, 91, 72, 0.45);
+            border-color: rgba(234, 91, 72, 0.42);
             box-shadow: 0 0 0 4px rgba(234, 91, 72, 0.08);
             transform: translateY(-1px);
         }
 
-        .helper,
-        .examples-label {
-            margin-top: 10px;
+        .examples-title {
+            margin: 2px 0 10px;
             color: var(--muted);
             font-size: 13px;
-            line-height: 1.7;
         }
 
         .example-list {
             display: flex;
             flex-wrap: wrap;
             gap: 10px;
-            margin-top: 12px;
+            margin-bottom: 4px;
         }
 
         .chip {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
             padding: 10px 12px;
             border: 1px solid var(--line);
+            border-radius: 999px;
             background: #faf7f2;
             color: var(--text);
+            font-size: 13px;
             cursor: pointer;
             transition: transform 0.18s ease, border-color 0.18s ease, background 0.18s ease;
         }
 
         .chip:hover {
             transform: translateY(-1px);
-            border-color: rgba(234, 91, 72, 0.30);
-            background: #fff4ef;
+            border-color: rgba(234, 91, 72, 0.26);
+            background: #fff2ed;
+        }
+
+        .form-tips {
+            display: grid;
+            gap: 10px;
+            margin-top: 16px;
+        }
+
+        .tip-item {
+            display: flex;
+            gap: 10px;
+            align-items: flex-start;
+            padding: 12px 14px;
+            border-radius: 16px;
+            background: #faf7f2;
+            border: 1px solid var(--line);
+        }
+
+        .tip-index {
+            width: 24px;
+            height: 24px;
+            flex: none;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 50%;
+            background: var(--primary-soft);
+            color: var(--primary);
+            font-size: 12px;
+            font-weight: 700;
+        }
+
+        .tip-item span {
+            color: var(--muted);
+            font-size: 13px;
+            line-height: 1.7;
         }
 
         .actions {
@@ -353,24 +461,81 @@
             margin-bottom: 18px;
         }
 
-        .result-meta {
+        .result-meta,
+        .result-tools,
+        .result-stats {
             display: flex;
             flex-wrap: wrap;
             gap: 10px;
+        }
+
+        .result-meta {
             margin-top: 14px;
         }
 
-        .status-badge {
+        .pill,
+        .status {
+            padding: 9px 12px;
             background: #f7f4ef;
             color: #5d4b40;
+            font-size: 12px;
         }
 
-        .status-badge.success::before {
+        .status.success::before {
             background: var(--success);
         }
 
-        .status-badge.warning::before {
+        .status.warning::before {
             background: var(--accent);
+        }
+
+        .result-stats {
+            display: grid;
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            gap: 12px;
+            margin: 16px 0 14px;
+        }
+
+        .stat {
+            padding: 16px;
+            border-radius: 18px;
+            border: 1px solid var(--line);
+            background: #fcfaf7;
+        }
+
+        .stat strong {
+            display: block;
+            margin-bottom: 6px;
+            font-size: 22px;
+        }
+
+        .stat span {
+            color: var(--muted);
+            font-size: 12px;
+        }
+
+        .result-tools {
+            align-items: center;
+            justify-content: space-between;
+            margin-bottom: 14px;
+        }
+
+        .copy-feedback {
+            min-height: 20px;
+            color: var(--success);
+            font-size: 13px;
+            font-weight: 700;
+        }
+
+        .fallback-banner {
+            margin-bottom: 14px;
+            padding: 14px 16px;
+            border-radius: 16px;
+            background: #fff8eb;
+            border: 1px solid rgba(155, 107, 30, 0.18);
+            color: var(--warning);
+            font-size: 14px;
+            line-height: 1.8;
         }
 
         .result-grid {
@@ -405,30 +570,55 @@
             font-size: 15px;
         }
 
-        .copy-feedback {
-            min-height: 20px;
-            margin-top: 12px;
-            color: var(--success);
-            font-size: 13px;
-            font-weight: 700;
-        }
-
         .empty-state {
+            position: relative;
             display: flex;
             align-items: center;
             justify-content: center;
-            min-height: 360px;
+            min-height: 380px;
             padding: 32px;
             border-radius: 22px;
             border: 1px dashed var(--line);
             background: #fcfaf7;
             text-align: center;
+            overflow: hidden;
         }
 
         .empty-state strong {
             display: block;
             margin-bottom: 10px;
             font-size: 20px;
+        }
+
+        .skeleton {
+            display: none;
+            position: absolute;
+            inset: 22px;
+            gap: 12px;
+        }
+
+        .skeleton-line {
+            height: 14px;
+            border-radius: 999px;
+            background: linear-gradient(90deg, rgba(234, 91, 72, 0.08), rgba(255, 255, 255, 0.96), rgba(234, 91, 72, 0.08));
+            background-size: 220% 100%;
+            animation: shimmer 1.35s ease infinite;
+        }
+
+        .skeleton-line.short {
+            width: 58%;
+        }
+
+        .skeleton-line.mid {
+            width: 82%;
+        }
+
+        body.is-submitting .empty-state .empty-content {
+            opacity: 0;
+        }
+
+        body.is-submitting .empty-state .skeleton {
+            display: grid;
         }
 
         .copy-source {
@@ -441,14 +631,21 @@
             }
         }
 
+        @keyframes shimmer {
+            0% {
+                background-position: 100% 50%;
+            }
+
+            100% {
+                background-position: 0 50%;
+            }
+        }
+
         @media (max-width: 1080px) {
             .hero,
             .workspace,
-            .field-row {
-                grid-template-columns: 1fr;
-            }
-
-            .hero-features {
+            .field-row,
+            .hero-grid {
                 grid-template-columns: 1fr;
             }
         }
@@ -470,6 +667,7 @@
             }
 
             .result-header,
+            .result-tools,
             .actions {
                 flex-direction: column;
                 align-items: stretch;
@@ -479,42 +677,66 @@
             .copy-btn {
                 width: 100%;
             }
+
+            .result-stats {
+                grid-template-columns: 1fr;
+            }
         }
     </style>
 </head>
 <body>
+<div class="loading-overlay" aria-live="polite">
+    <div class="loading-card">
+        <div class="loading-spinner" aria-hidden="true"></div>
+        <h2>正在生成内容</h2>
+        <p>页面会展示加载提示、按钮状态和结果占位，让演示和录屏过程更自然。</p>
+        <div class="loading-steps">
+            <div class="loading-step">分析主题和人群语境</div>
+            <div class="loading-step">生成标题与正文草稿</div>
+            <div class="loading-step">整理结构并回填结果区</div>
+        </div>
+    </div>
+</div>
+
 <main class="page">
     <section class="hero">
         <div class="card hero-main">
-            <div class="eyebrow">内容生成工具</div>
+            <div class="eyebrow">小红书内容生成器</div>
             <h1>薯感文案助手</h1>
-            <p class="lead">输入一个主题，快速生成更像真实小红书博主写出来的标题和正文。适合灵感搜集、内容起草和日常运营提效。</p>
+            <p class="lead">围绕小红书场景优化 Prompt、结果结构和失败兜底，让你拿到的内容更像真人分享，也更适合直接继续修改或演示。</p>
 
-            <div class="hero-features">
+            <div class="hero-grid">
                 <div class="feature">
                     <strong>更像真人表达</strong>
-                    <span>围绕小红书场景优化语气和结构，尽量减少机械 AI 腔。</span>
+                    <span>标题和正文都强调场景、细节、情绪和结果，尽量减少机械 AI 腔。</span>
                 </div>
                 <div class="feature">
-                    <strong>支持多种输出</strong>
-                    <span>可选标题、正文或标题加正文，直接适配不同使用场景。</span>
+                    <strong>结果更清晰</strong>
+                    <span>标题区和正文区分开展示，适合直接查看、复制和快速改稿。</span>
                 </div>
                 <div class="feature">
                     <strong>失败也能继续用</strong>
-                    <span>模型波动时会自动启用备用内容，不会让页面直接报错。</span>
+                    <span>模型不稳定时会先自动补齐，再回退到备用内容，不会只剩报错。</span>
                 </div>
             </div>
         </div>
 
         <aside class="card hero-side">
             <div class="quota" th:text="|每日免费生成 ${dailyLimit} 次|">每日免费生成 10 次</div>
+
             <div class="mini-card">
                 <strong>适合谁用</strong>
-                <span>适合做内容运营、个人博主、品牌新媒体，或者想先快速拿到一版可改稿的人。</span>
+                <span>适合内容运营、个人博主、品牌新媒体，或者想先快速拿到一版可改稿草稿的人。</span>
             </div>
+
             <div class="mini-card">
-                <strong>示例输入</strong>
-                <span>“学生党平价护肤” “职场通勤穿搭” “周末上海咖啡探店” “敏感肌夏季护肤”。</span>
+                <strong>推荐输入方式</strong>
+                <span>主题尽量包含人群、场景或诉求，比如“学生党平价护肤”“早八通勤穿搭”“周末上海咖啡探店”。</span>
+            </div>
+
+            <div class="tips">
+                <strong>演示亮点</strong>
+                <span>现在会同时展示加载反馈、分区结果、统计信息和复制动作，页面更适合录屏讲解。</span>
             </div>
         </aside>
     </section>
@@ -522,7 +744,7 @@
     <section class="workspace">
         <section class="card panel">
             <h2>开始生成</h2>
-            <p class="sub">补充主题、内容类型和风格，点击后即可生成。</p>
+            <p class="sub">补充主题、内容类型和风格，系统会按更贴近小红书的方式来组织结果。</p>
 
             <form id="generatorForm" th:action="@{/generate}" th:object="${form}" method="post">
                 <div class="field">
@@ -530,15 +752,15 @@
                     <input id="topic"
                            type="text"
                            th:field="*{topic}"
-                           placeholder="例如：学生党平价护肤 / 周末上海咖啡探店 / 新手如何做小红书穿搭博主">
-                    <p class="helper">主题越具体，生成内容越像可以直接继续改稿的成品。</p>
+                           placeholder="例如：学生党平价护肤 / 早八通勤穿搭 / 周末上海咖啡探店">
+                    <p class="helper">主题越具体，生成内容越像一版能直接继续改的成品。</p>
                     <div class="validation" th:if="${#fields.hasErrors('topic')}" th:errors="*{topic}"></div>
                 </div>
 
-                <div class="examples-label">快速试试这些示例输入：</div>
+                <div class="examples-title">快速试试这些示例输入：</div>
                 <div class="example-list">
                     <button class="chip" type="button" data-topic="学生党平价护肤">学生党平价护肤</button>
-                    <button class="chip" type="button" data-topic="职场通勤穿搭">职场通勤穿搭</button>
+                    <button class="chip" type="button" data-topic="早八通勤穿搭">早八通勤穿搭</button>
                     <button class="chip" type="button" data-topic="周末上海咖啡探店">周末上海咖啡探店</button>
                     <button class="chip" type="button" data-topic="敏感肌夏季护肤">敏感肌夏季护肤</button>
                 </div>
@@ -551,6 +773,7 @@
                         </select>
                         <div class="validation" th:if="${#fields.hasErrors('contentType')}" th:errors="*{contentType}"></div>
                     </div>
+
                     <div class="field">
                         <label for="contentStyle">内容风格</label>
                         <select id="contentStyle" th:field="*{contentStyle}">
@@ -560,8 +783,25 @@
                     </div>
                 </div>
 
+                <div class="form-tips">
+                    <div class="tip-item">
+                        <span class="tip-index">1</span>
+                        <span>标题模式更适合灵感搜集，正文模式更适合直接拿到一篇完整草稿。</span>
+                    </div>
+                    <div class="tip-item">
+                        <span class="tip-index">2</span>
+                        <span>如果想要最适合展示的结果，推荐选择“标题+正文”。</span>
+                    </div>
+                    <div class="tip-item">
+                        <span class="tip-index">3</span>
+                        <span>模型异常时系统会自动补齐或启用备用内容，方便继续演示。</span>
+                    </div>
+                </div>
+
                 <div class="actions">
-                    <button id="submitButton" class="btn" type="submit" th:disabled="${!usageAllowed}">立即生成</button>
+                    <button id="submitButton" class="btn" type="submit" th:disabled="${!usageAllowed}">
+                        <span id="submitText">立即生成</span>
+                    </button>
                     <span class="quota" th:text="|今日剩余 ${remainingCount}/${dailyLimit}|">今日剩余 10/10</span>
                 </div>
 
@@ -582,40 +822,73 @@
             <div class="result-header">
                 <div>
                     <h2>生成结果</h2>
-                    <p class="sub">标题和正文会分开展示，复制和查看都更清晰。</p>
+                    <p class="sub">标题和正文会拆开展示，方便直接查看、复制和继续改写。</p>
 
                     <div class="result-meta" th:if="${result}">
-                        <span class="status-badge" th:text="|主题：${result.topic}|">主题：职场通勤穿搭</span>
-                        <span class="status-badge" th:text="|类型：${result.contentType.label}|">类型：标题+正文</span>
-                        <span class="status-badge" th:text="|风格：${result.contentStyle.label}|">风格：真实经历风</span>
-                        <span class="status-badge success" th:unless="${result.fallback}">AI 生成成功</span>
-                        <span class="status-badge warning" th:if="${result.fallback}">已启用备用内容</span>
+                        <span class="pill" th:text="|主题：${result.topic}|">主题：职场通勤穿搭</span>
+                        <span class="pill" th:text="|类型：${result.contentType.label}|">类型：标题+正文</span>
+                        <span class="pill" th:text="|风格：${result.contentStyle.label}|">风格：真实经历风</span>
+                        <span class="status success" th:unless="${result.fallback}">AI 生成成功</span>
+                        <span class="status warning" th:if="${result.fallback}">已启用备用能力</span>
                     </div>
                 </div>
+
                 <button id="copyButton" class="copy-btn" type="button" th:disabled="${result == null}">一键复制</button>
             </div>
 
-            <div th:if="${result}" class="result-grid">
-                <section class="result-section" th:if="${result.hasTitleSection()}">
-                    <h3>标题区</h3>
-                    <ol class="title-list">
-                        <li th:each="title : ${result.titleLines()}" th:text="${title}"></li>
-                    </ol>
-                </section>
+            <div th:if="${result}">
+                <div class="result-stats">
+                    <div class="stat">
+                        <strong th:text="${result.titleCount()}">6</strong>
+                        <span>标题条数</span>
+                    </div>
+                    <div class="stat">
+                        <strong th:text="${result.bodyCharacterCount()}">268</strong>
+                        <span>正文字数</span>
+                    </div>
+                    <div class="stat">
+                        <strong th:text="${result.bodyParagraphCount()}">4</strong>
+                        <span>段落数量</span>
+                    </div>
+                </div>
 
-                <section class="result-section" th:if="${result.hasBodySection()}">
-                    <h3>正文区</h3>
-                    <div class="body-content" th:text="${result.bodyContent()}"></div>
-                </section>
+                <div class="result-tools">
+                    <div id="copyFeedback" class="copy-feedback" aria-live="polite"></div>
+                    <p class="meta-note">点击复制会复制完整生成结果，方便直接粘贴到文档、IM 或发布后台。</p>
+                </div>
 
-                <textarea id="copySource" class="copy-source" th:text="${result.content}"></textarea>
-                <div id="copyFeedback" class="copy-feedback" aria-live="polite"></div>
+                <div class="fallback-banner" th:if="${result.fallback}">
+                    当前结果包含自动补齐或备用内容，适合继续修改、演示和二次加工，不会因为模型波动直接中断。
+                </div>
+
+                <div class="result-grid">
+                    <section class="result-section" th:if="${result.hasTitleSection()}">
+                        <h3>标题区</h3>
+                        <ol class="title-list">
+                            <li th:each="title : ${result.titleLines()}" th:text="${title}"></li>
+                        </ol>
+                    </section>
+
+                    <section class="result-section" th:if="${result.hasBodySection()}">
+                        <h3>正文区</h3>
+                        <div class="body-content" th:text="${result.bodyContent()}"></div>
+                    </section>
+                </div>
+
+                <textarea id="copySource" class="copy-source" th:text="${result.copyContent()}"></textarea>
             </div>
 
             <div th:unless="${result}" class="empty-state">
-                <div>
+                <div class="empty-content">
                     <strong>结果会展示在这里</strong>
-                    <p class="empty-text">生成后会按标题区和正文区分开展示，方便直接查看、复制和继续修改。</p>
+                    <p class="empty-copy">生成后会按标题区和正文区分开展示，同时支持统计信息和一键复制，更适合演示与录屏。</p>
+                </div>
+                <div class="skeleton" aria-hidden="true">
+                    <div class="skeleton-line"></div>
+                    <div class="skeleton-line mid"></div>
+                    <div class="skeleton-line"></div>
+                    <div class="skeleton-line short"></div>
+                    <div class="skeleton-line"></div>
                 </div>
             </div>
         </section>
@@ -627,6 +900,7 @@
         const body = document.body;
         const form = document.getElementById('generatorForm');
         const submitButton = document.getElementById('submitButton');
+        const submitText = document.getElementById('submitText');
         const topicInput = document.getElementById('topic');
         const copyButton = document.getElementById('copyButton');
         const copySource = document.getElementById('copySource');
@@ -646,7 +920,9 @@
             form.addEventListener('submit', function () {
                 body.classList.add('is-submitting');
                 submitButton.disabled = true;
-                submitButton.textContent = '生成中...';
+                if (submitText) {
+                    submitText.textContent = '生成中...';
+                }
             });
         }
 
@@ -670,7 +946,7 @@
                     }
                 }
 
-                setTimeout(function () {
+                window.setTimeout(function () {
                     copyButton.textContent = '一键复制';
                 }, 1800);
             });
